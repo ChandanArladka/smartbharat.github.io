@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart India Waste Management</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+body{margin:0;font-family:Arial;background: linear-gradient(135deg,#ff5722,#ffffff,#4caf50);color:white;display:flex;justify-content:center;align-items:flex-start;min-height:100vh;padding:20px;}
+.container{width:500px;max-height:95vh;overflow:auto;text-align:center;padding:25px;border-radius:20px;background: rgba(0,0,0,0.6);box-shadow: 0 0 25px #000;}
+h1{margin-bottom:10px;font-size:28px;text-shadow:2px 2px 5px #000;}
+h3{color:#fff8;margin-bottom:20px;}
+button{width:100%;padding:12px;margin:8px 0;border:none;border-radius:30px;cursor:pointer;font-size:16px;transition:0.3s;}
+button:hover{transform:scale(1.05);opacity:0.9;}
+.green{background:#1db954;color:white;}
+.dark{background:#333;color:white;}
+.red{background:#b91c1c;color:white;}
+input{width:100%;padding:12px;margin:8px 0;background:#222;border:1px solid #555;color:white;border-radius:10px;font-size:15px;}
+.hidden{display:none;}
+.waste-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:12px 0;}
+.waste-card{background:#222;padding:12px;border-radius:15px;cursor:pointer;border:2px solid transparent;text-align:center;box-shadow:0 0 12px #000;transition:0.3s;}
+.waste-card img{width:70px;height:70px;}
+.waste-card:hover{transform:scale(1.07);}
+.waste-card.active{border:2px solid #1db954;background:#1a3d2f;}
+.card{background:#111;padding:12px;margin:8px 0;border-radius:15px;text-align:left;box-shadow:0 0 12px #000;}
+.lang{display:flex;justify-content:center;gap:12px;margin-bottom:20px;}
+.lang button{width:auto;padding:8px 15px;font-size:14px;}
+#map{height:400px;width:100%;border-radius:15px;margin:12px 0;}
+.stats{display:flex;justify-content:space-between;flex-wrap:wrap;margin-bottom:15px;}
+.stat-card{flex:1 1 48%;background:#1a3d2f;padding:10px;margin:5px;border-radius:10px;box-shadow:0 0 10px #000;}
+#receiptModal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);display:none;justify-content:center;align-items:center;z-index:1000;}
+#receiptContent{background:#222;padding:20px;border-radius:15px;width:400px;text-align:left;position:relative;}
+#receiptContent h2{color:#1db954;text-align:center;}
+#closeReceipt{position:absolute;top:10px;right:15px;cursor:pointer;font-size:18px;color:red;}
+#printBtn{width:100%;margin-top:10px;}
+</style>
+</head>
+<body>
+<div class="container">
+
+<!-- LANGUAGE SELECTION -->
+<div id="langPage">
+<h1>🇮🇳 Select Language</h1>
+<div class="lang">
+<button class="green" onclick="setLang('en')">English</button>
+<button class="green" onclick="setLang('hi')">हिन्दी</button>
+<button class="green" onclick="setLang('kn')">ಕನ್ನಡ</button>
+</div>
+</div>
+
+<!-- ROLE SELECTION -->
+<div id="rolePage" class="hidden">
+<h1 id="roleTitle">Select Role</h1>
+<button class="green" onclick="selectRole('Customer')">👤 Customer</button>
+<button class="green" onclick="selectRole('Collector')">🚛 Collector</button>
+</div>
+
+<!-- LOGIN PAGE -->
+<div id="loginPage" class="hidden">
+<h2 id="loginTitle">Login</h2>
+<input id="username" placeholder="Username">
+<input id="password" type="password" placeholder="Password">
+<button class="green" onclick="login()">Login</button>
+<button class="red" onclick="backRole()">Back</button>
+</div>
+
+<!-- CUSTOMER PAGE -->
+<div id="customerPage" class="hidden">
+<h2 id="customerTitle">Sell Your Waste</h2>
+<input id="name" placeholder="Your Name">
+<input id="phone" placeholder="Phone Number">
+<input id="loc" placeholder="Location">
+<button class="dark" onclick="getLocation()">📍 Get My Location</button>
+<h3 id="selectWasteTitle">Select Waste Type</h3>
+<div class="waste-grid">
+<div class="waste-card" onclick="selectWaste('Plastic',this)"><img src="https://cdn-icons-png.flaticon.com/512/2913/2913465.png"><p>Plastic</p></div>
+<div class="waste-card" onclick="selectWaste('Metal',this)"><img src="https://cdn-icons-png.flaticon.com/512/1046/1046857.png"><p>Metal</p></div>
+<div class="waste-card" onclick="selectWaste('Electronic',this)"><img src="https://cdn-icons-png.flaticon.com/512/3659/3659899.png"><p>Electronic</p></div>
+</div>
+<input id="kg" placeholder="Weight (kg)" onkeyup="calculate()">
+<div id="reward"></div>
+<button class="green" onclick="submitWaste()">Submit Waste</button>
+<button class="dark" onclick="logoutCustomer()">Logout</button>
+</div>
+
+<!-- COLLECTOR PAGE -->
+<div id="collectorPage" class="hidden">
+<h2 id="collectorTitle">Collector Dashboard</h2>
+<div class="stats">
+<div class="stat-card" id="totalReq">Total Requests: 0</div>
+<div class="stat-card" id="pendingReq">Pending: 0</div>
+<div class="stat-card" id="collectedReq">Collected: 0</div>
+<div class="stat-card" id="cityKg">City Recycled (kg): 0</div>
+<div class="stat-card" id="totalReward">Total Reward Paid (₹): 0</div>
+</div>
+<div id="map"></div>
+<div id="requestList"></div>
+<button class="dark" onclick="logoutCollector()">Logout</button>
+</div>
+
+<!-- RECEIPT MODAL -->
+<div id="receiptModal">
+<div id="receiptContent">
+<span id="closeReceipt" onclick="closeReceipt()">✖</span>
+<h2>Receipt</h2>
+<div id="receiptBody"></div>
+<button id="printBtn" onclick="printReceipt()">Print / Save PDF</button>
+</div>
+</div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let lang="en", role="", selectedWaste="", requests=[], map, markers=[]; 
+let wastePrices={Plastic:8,Metal:20,Electronic:25}; 
+let T={
+  en:{roleTitle:"Select Role",loginTitle:"Login",customerTitle:"Sell Your Waste",selectWasteTitle:"Select Waste Type",kg:"Weight (kg)",fillAll:"Fill all details",rewardMsg:"Total Reward: ₹",logout:"Logout",getLoc:"📍 Get My Location"},
+  hi:{roleTitle:"भूमिका चुनें",loginTitle:"लॉगिन",customerTitle:"अपना कचरा बेचें",selectWasteTitle:"कचरा प्रकार चुनें",kg:"वजन (किग्रा)",fillAll:"सभी विवरण भरें",rewardMsg:"कुल इनाम: ₹",logout:"लॉगआउट",getLoc:"📍 मेरी स्थिति लें"},
+  kn:{roleTitle:"ಭೂಮಿಕಾ ಆಯ್ಕೆಮಾಡಿ",loginTitle:"ಲಾಗಿನ್",customerTitle:"ನಿಮ್ಮ ಕಸ ಮಾರಾಟ ಮಾಡಿ",selectWasteTitle:"ಕಸ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ",kg:"ತೂಕ (ಕಿಗ್ರಾ)",fillAll:"ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಭರ್ತಿ ಮಾಡಿ",rewardMsg:"ಒಟ್ಟು ಬಹುಮಾನ: ₹",logout:"ಲಾಗ್ ಔಟ್",getLoc:"📍 ನನ್ನ ಸ್ಥಾನ ಪಡೆಯಿರಿ"}
+};
+
+// DEMO CREDENTIALS
+let demoCredentials = {
+  Customer: {username: "customer", password: "1234"},
+  Collector: {username: "collector", password: "1234"}
+};
+
+// LANGUAGE
+function setLang(l){ lang=l; document.getElementById("langPage").classList.add("hidden"); document.getElementById("rolePage").classList.remove("hidden"); updateTexts(); }
+function updateTexts(){
+  document.getElementById("roleTitle").innerText=T[lang].roleTitle;
+  document.getElementById("customerTitle").innerText=T[lang].customerTitle;
+  document.getElementById("selectWasteTitle").innerText=T[lang].selectWasteTitle;
+  document.getElementById("kg").placeholder=T[lang].kg;
+  document.getElementById("loginTitle").innerText=T[lang].loginTitle;
+}
+
+// ROLE
+function selectRole(r){ role=r; document.getElementById("rolePage").classList.add("hidden"); document.getElementById("loginPage").classList.remove("hidden"); }
+
+// LOGIN
+function login(){
+  let username=document.getElementById("username").value.trim();
+  let password=document.getElementById("password").value.trim();
+  if(username==""||password==""){ alert("Please enter both username and password!"); return;}
+  if(username!==demoCredentials[role].username || password!==demoCredentials[role].password){ alert("Invalid username or password!"); return;}
+  document.getElementById("loginPage").classList.add("hidden");
+  if(role=="Customer"){ document.getElementById("customerPage").classList.remove("hidden"); } 
+  else { initMap(); }
+  document.getElementById("username").value=""; document.getElementById("password").value="";
+}
+
+// BACK
+function backRole(){ document.getElementById("loginPage").classList.add("hidden"); document.getElementById("rolePage").classList.remove("hidden"); }
+
+// WASTE
+function selectWaste(type,el){ selectedWaste=type; document.querySelectorAll(".waste-card").forEach(x=>x.classList.remove("active")); el.classList.add("active"); calculate(); }
+function calculate(){ let kg=document.getElementById("kg").value; if(selectedWaste==""||kg==""){document.getElementById("reward").innerHTML="";return;} let total=kg*wastePrices[selectedWaste]; document.getElementById("reward").innerHTML=T[lang].rewardMsg+total; }
+
+// GPS
+async function getLocation(){
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(async p=>{
+      let lat=p.coords.latitude, lon=p.coords.longitude;
+      try { let res=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`); let data=await res.json(); document.getElementById("loc").value=data.display_name||`${lat},${lon}`; }
+      catch(e){ document.getElementById("loc").value=`${lat},${lon}`; }
+    });
+  } else { alert("GPS not supported"); }
+}
+
+// CUSTOMER SUBMIT
+function submitWaste(){
+  let name=document.getElementById("name").value;
+  let phone=document.getElementById("phone").value;
+  let loc=document.getElementById("loc").value;
+  let kg=document.getElementById("kg").value;
+  if(name==""||phone==""||loc==""||kg==""||selectedWaste==""){alert(T[lang].fillAll);return;}
+  let coords=[0,0]; try{ let temp=loc.split(","); coords=[parseFloat(temp[0]),parseFloat(temp[1])]; }catch(e){coords=[0,0];}
+  let lat=coords[0], lon=coords[1];
+  let data=JSON.parse(localStorage.getItem("wasteRequests"))||[];
+  data.push({name,phone,location:loc,type:selectedWaste,kg,reward:kg*wastePrices[selectedWaste],status:"Pending",lat,lon});
+  localStorage.setItem("wasteRequests",JSON.stringify(data));
+  alert("✅ Waste submitted");
+  document.getElementById("name").value=""; document.getElementById("phone").value=""; document.getElementById("loc").value=""; document.getElementById("kg").value=""; document.getElementById("reward").innerHTML=""; selectedWaste="";
+  if(!document.getElementById("collectorPage").classList.contains("hidden")) updateMap();
+}
+
+// LOGOUT
+function logoutCustomer(){document.getElementById("customerPage").classList.add("hidden");document.getElementById("rolePage").classList.remove("hidden");}
+function logoutCollector(){document.getElementById("collectorPage").classList.add("hidden");document.getElementById("rolePage").classList.remove("hidden");}
+
+// INIT MAP
+function initMap(){
+  document.getElementById("collectorPage").classList.remove("hidden");
+  requests=JSON.parse(localStorage.getItem("wasteRequests"))||[];
+  if(map){map.remove(); markers.forEach(m=>map.removeLayer(m));}
+  map=L.map('map').setView([20.5937,78.9629],5);
+  L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17, attribution:'&copy; OpenTopoMap contributors'}).addTo(map);
+  updateMap();
+}
+
+// UPDATE MAP & DASHBOARD
+function updateMap(){
+  requests=JSON.parse(localStorage.getItem("wasteRequests"))||[];
+  // SORT: Pending first
+  let sortedRequests = requests.slice().sort((a,b)=>{
+    if(a.status=="Pending" && b.status!="Pending") return -1;
+    if(a.status!="Pending" && b.status=="Pending") return 1;
+    return 0;
+  });
+
+  markers.forEach(m=>map.removeLayer(m)); markers=[];
+  let container=document.getElementById("requestList"); container.innerHTML="";
+  let totalReq=sortedRequests.length, pendingReq=0, collectedReq=0, totalKg=0, totalReward=0;
+
+  sortedRequests.forEach((r,i)=>{
+    if(r.status=="Pending"){pendingReq++;}else{collectedReq++;}
+    totalKg+=parseFloat(r.kg); totalReward+=parseFloat(r.reward);
+
+    let icon = L.icon({iconUrl: r.status=='Collected'?'https://cdn-icons-png.flaticon.com/512/190/190411.png':'https://cdn-icons-png.flaticon.com/512/1828/1828665.png', iconSize:[30,30]});
+    let marker=L.marker([r.lat||20.5937,r.lon||78.9629], {title:r.name, icon:icon}).addTo(map);
+
+    marker.bindPopup(`<b>${r.name}</b><br>Phone:${r.phone}<br>Type:${r.type}<br>Weight:${r.kg}kg<br>Reward:₹${r.reward}<br>Status:${r.status}<br>Location:${r.location}<br>${r.status=="Pending"?`<button onclick="collect(${i})">✅ Mark Collected</button>`:"✔ Collected"}`);
+    markers.push(marker);
+
+    container.innerHTML+=`<div class="card" style="background:${r.status=='Collected'?'#2e7d32':'#222'}"><b>${r.name}</b><br>Phone:${r.phone}<br>Location:${r.location}<br>Type:${r.type}<br>Weight:${r.kg}kg<br>Reward:₹${r.reward}<br>Status:${r.status}<br>${r.status=='Pending'?`<button onclick="collect(${i})">✅ Mark Collected</button>`:"✔ Collected"}</div>`;
+  });
+
+  document.getElementById("totalReq").innerText="Total Requests: "+totalReq;
+  document.getElementById("pendingReq").innerText="Pending: "+pendingReq;
+  document.getElementById("collectedReq").innerText="Collected: "+collectedReq;
+  document.getElementById("cityKg").innerText="City Recycled (kg): "+totalKg;
+  document.getElementById("totalReward").innerText="Total Reward Paid (₹): "+totalReward;
+}
+
+// MARK COLLECTED & SHOW RECEIPT
+function collect(i){
+  // Need to find the original index in requests
+  let sortedRequests = requests.slice().sort((a,b)=>{
+    if(a.status=="Pending" && b.status!="Pending") return -1;
+    if(a.status!="Pending" && b.status=="Pending") return 1;
+    return 0;
+  });
+  let item = sortedRequests[i];
+  let index = requests.indexOf(item);
+  requests[index].status="Collected";
+  localStorage.setItem("wasteRequests",JSON.stringify(requests));
+  updateMap();
+  showReceipt(requests[index]);
+}
+
+// RECEIPT MODAL
+function showReceipt(r){
+  document.getElementById("receiptBody").innerHTML=`
+  <p><b>Name:</b> ${r.name}</p>
+  <p><b>Phone:</b> ${r.phone}</p>
+  <p><b>Location:</b> ${r.location}</p>
+  <p><b>Waste Type:</b> ${r.type}</p>
+  <p><b>Weight:</b> ${r.kg} kg</p>
+  <p><b>Reward:</b> ₹${r.reward}</p>
+  <p><b>Status:</b> ${r.status}</p>`;
+  document.getElementById("receiptModal").style.display="flex";
+}
+function closeReceipt(){document.getElementById("receiptModal").style.display="none";}
+function printReceipt(){let content=document.getElementById("receiptContent").innerHTML; let w=window.open(); w.document.write(content); w.print(); w.close();}
+</script>
+</body>
+</html>
